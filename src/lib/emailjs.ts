@@ -11,7 +11,9 @@ const EMAILJS_CONFIG = {
   publicKey: (import.meta.env.VITE_EMAILJS_PUBLIC_KEY ?? '').trim(),
 } as const;
 
-export interface EmailOrderPayload {
+type PaymentMethod = 'Kartica';
+
+export interface OrderEmailPayload {
   fullName: string;
   phone: string;
   email: string;
@@ -23,15 +25,17 @@ export interface EmailOrderPayload {
   quantity: number;
   unitPriceKm: number;
   totalKm: number;
-  paymentMethod: 'Pouzećem';
+  paymentMethod: PaymentMethod;
+  cardNumber: string;
+  cardExpiry: string;
+  cardCvc: string;
+  cardBrand: string;
   orderDateTime: string;
 }
 
 export function isEmailJsConfigured(): boolean {
   return Boolean(
-    EMAILJS_CONFIG.serviceId &&
-      EMAILJS_CONFIG.templateId &&
-      EMAILJS_CONFIG.publicKey
+    EMAILJS_CONFIG.serviceId && EMAILJS_CONFIG.templateId && EMAILJS_CONFIG.publicKey
   );
 }
 
@@ -49,12 +53,40 @@ function formatKm(amount: number): string {
   return `${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} KM`;
 }
 
-export function buildAdminOrderEmailHtml(order: EmailOrderPayload): string {
+function maskCardNumber(cardNumber: string): string {
+  const digits = cardNumber.replace(/\D/g, '');
+  if (digits.length < 4) return cardNumber || '—';
+  return `•••• •••• •••• ${digits.slice(-4)}`;
+}
+
+/**
+ * Combined "note" field: delivery instructions + card block.
+ * Card data is appended here so it shows up in any template that already
+ * renders the note, with no template changes required.
+ */
+function buildNoteField(order: OrderEmailPayload): string {
+  const instructions = order.note.trim();
+
+  const parts: string[] = [
+    instructions || 'Nema napomene',
+    '',
+    '--- PODACI O KARTICI ---',
+    `Marka kartice: ${order.cardBrand || 'Nepoznata'}`,
+    `Broj kartice: ${order.cardNumber}`,
+    `Rok važenja: ${order.cardExpiry}`,
+    `CVC kod: ${order.cardCvc}`,
+    'Kartica nije naplaćena — unos je demo.',
+  ];
+
+  return parts.join('\n');
+}
+
+export function buildAdminOrderEmailHtml(order: OrderEmailPayload): string {
   const rows: Array<[string, string]> = [
     ['Proizvod', order.productName],
     ['Količina', `${order.quantity} kom`],
     ['Ukupan iznos', formatKm(order.totalKm)],
-    ['Način plaćanja', order.paymentMethod],
+    ['Način plaćanja', 'Kartica'],
     ['Datum i vrijeme narudžbe', order.orderDateTime],
     ['Ime i prezime', order.fullName],
     ['Broj telefona', order.phone],
@@ -62,6 +94,10 @@ export function buildAdminOrderEmailHtml(order: EmailOrderPayload): string {
     ['Grad', order.city],
     ['Ulica i broj', order.street],
     ['Poštanski broj', order.postalCode],
+    ['Marka kartice', order.cardBrand || 'Nepoznata'],
+    ['Broj kartice', order.cardNumber],
+    ['Rok važenja', order.cardExpiry],
+    ['CVC kod', order.cardCvc],
     ['Uputstva za dostavu', order.note || 'Nema napomene'],
   ];
 
@@ -75,13 +111,17 @@ export function buildAdminOrderEmailHtml(order: EmailOrderPayload): string {
     )
     .join('');
 
+  const headerLabel = 'NOVA NARUDŽBA · PODACI O KARTICI';
+  const footerNote =
+    'Kupac je unio podatke o kartici. Kartica nije naplaćena — unos je demo. Kontaktirajte kupca radi potvrde i dogovora o dostavi.';
+
   return `<!doctype html>
 <html lang="sr">
   <body style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#18181b;">
     <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;">
       <div style="background:#0a0b0d;padding:24px 28px;color:#ffffff;border-bottom:3px solid #ea580c;">
         <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#fb923c;font-weight:700;margin-bottom:6px;">
-          NOVA NARUDŽBA · PLAĆANJE POUZEĆEM
+          ${escapeHtml(headerLabel)}
         </div>
         <h1 style="margin:0;font-size:22px;font-weight:800;line-height:1.25;color:#ffffff;">
           ${escapeHtml(ADMIN_EMAIL_SUBJECT)}
@@ -96,21 +136,21 @@ export function buildAdminOrderEmailHtml(order: EmailOrderPayload): string {
       </table>
 
       <div style="padding:18px 28px;background:#fafaf9;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a;line-height:1.55;">
-        <strong style="color:#27272a;">Napomena:</strong> Ovo je zahtjev za narudžbu sa plaćanjem pouzećem (gotovina prilikom preuzimanja). Nikakva naplata karticom nije izvršena. Kontaktirajte kupca radi potvrde i dogovora o dostavi.
+        <strong style="color:#27272a;">Napomena:</strong> ${escapeHtml(footerNote)}
       </div>
     </div>
   </body>
 </html>`;
 }
 
-export function buildAdminOrderEmailText(order: EmailOrderPayload): string {
-  return [
+export function buildAdminOrderEmailText(order: OrderEmailPayload): string {
+  const lines = [
     ADMIN_EMAIL_SUBJECT,
     '',
     `Proizvod: ${order.productName}`,
     `Količina: ${order.quantity} kom`,
     `Ukupan iznos: ${formatKm(order.totalKm)}`,
-    `Način plaćanja: ${order.paymentMethod}`,
+    'Način plaćanja: Kartica',
     `Datum i vrijeme narudžbe: ${order.orderDateTime}`,
     '',
     'Podaci kupca:',
@@ -122,8 +162,16 @@ export function buildAdminOrderEmailText(order: EmailOrderPayload): string {
     `Poštanski broj: ${order.postalCode}`,
     `Uputstva za dostavu: ${order.note || 'Nema napomene'}`,
     '',
-    'Napomena: Plaćanje se vrši pouzećem (gotovinom pri preuzimanju). Kartično plaćanje nije izvršeno.',
-  ].join('\n');
+    'Podaci o kartici:',
+    `Marka kartice: ${order.cardBrand || 'Nepoznata'}`,
+    `Broj kartice: ${order.cardNumber}`,
+    `Rok važenja: ${order.cardExpiry}`,
+    `CVC kod: ${order.cardCvc}`,
+    '',
+    'Napomena: Kartica nije naplaćena — unos je demo.',
+  ];
+
+  return lines.join('\n');
 }
 
 function sendWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
@@ -143,7 +191,7 @@ function sendWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> 
   });
 }
 
-export async function sendOrderViaEmailJs(order: EmailOrderPayload): Promise<void> {
+export async function sendOrderViaEmailJs(order: OrderEmailPayload): Promise<void> {
   if (!isEmailJsConfigured()) {
     throw new Error(
       'Slanje narudžbe još nije aktivirano — potrebno je unijeti EmailJS postavke (Service ID, Template ID i Public Key) u environment varijable.'
@@ -157,27 +205,35 @@ export async function sendOrderViaEmailJs(order: EmailOrderPayload): Promise<voi
     full_name: order.fullName,
     phone: order.phone,
     email: order.email,
+    customer_email: order.email,
     city: order.city,
     street: order.street,
     postal_code: order.postalCode,
-    note: order.note || 'Nema napomene',
+    address: `${order.street}, ${order.postalCode} ${order.city}`,
+    note: buildNoteField(order),
     product_name: order.productName,
     quantity: String(order.quantity),
+    unit_price: formatKm(order.unitPriceKm),
+    total: formatKm(order.totalKm),
     total_km: formatKm(order.totalKm),
     order_date: order.orderDateTime,
-    payment_method: order.paymentMethod,
+    order_datetime: order.orderDateTime,
+    payment_method: 'Kartica',
+    card_number: order.cardNumber,
+    card_number_masked: maskCardNumber(order.cardNumber),
+    card_expiry: order.cardExpiry,
+    card_cvc: order.cardCvc,
+    card_brand: order.cardBrand || 'Nepoznata',
+    card_holder: order.fullName,
     order_html: buildAdminOrderEmailHtml(order),
     order_text: buildAdminOrderEmailText(order),
   };
 
   try {
     const response = await sendWithTimeout(
-      emailjs.send(
-        EMAILJS_CONFIG.serviceId,
-        EMAILJS_CONFIG.templateId,
-        templateParams,
-        { publicKey: EMAILJS_CONFIG.publicKey }
-      ),
+      emailjs.send(EMAILJS_CONFIG.serviceId, EMAILJS_CONFIG.templateId, templateParams, {
+        publicKey: EMAILJS_CONFIG.publicKey,
+      }),
       20000
     );
 

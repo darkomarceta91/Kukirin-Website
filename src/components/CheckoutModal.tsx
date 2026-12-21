@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  CreditCard,
   Loader2,
   Minus,
   Plus,
   ShieldCheck,
-  Truck,
   X,
 } from 'lucide-react';
-import { sendOrderViaEmailJs } from '../lib/emailjs';
+import { isEmailJsConfigured, sendOrderViaEmailJs } from '../lib/emailjs';
 import {
   formatKm,
   formatOrderDateTime,
@@ -29,7 +29,45 @@ interface OrderConfirmationView {
   quantity: number;
   totalKm: number;
   orderDateTime: string;
+  cardLast4: string;
+  cardBrand: string;
 }
+
+function luhnValid(pan: string): boolean {
+  if (pan.length < 13 || pan.length > 19) return false;
+  let sum = 0;
+  let alt = false;
+  for (let i = pan.length - 1; i >= 0; i--) {
+    let d = Number(pan[i]);
+    if (alt) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    alt = !alt;
+  }
+  return sum % 10 === 0;
+}
+
+function detectBrand(pan: string): string {
+  if (/^4/.test(pan)) return 'Visa';
+  if (/^5[1-5]/.test(pan) || /^2[2-7]/.test(pan)) return 'Mastercard';
+  if (/^3[47]/.test(pan)) return 'Amex';
+  if (/^6(?:011|5)/.test(pan)) return 'Discover';
+  return 'Kartica';
+}
+
+function isExpiryValid(value: string): boolean {
+  const match = /^(\d{2})\/(\d{2})$/.exec(value);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const year = 2000 + Number(match[2]);
+  if (month < 1 || month > 12) return false;
+  return new Date(year, month, 1) > new Date();
+}
+
+const inputBase =
+  'w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100';
 
 export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [fullName, setFullName] = useState('');
@@ -40,11 +78,20 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [postalCode, setPostalCode] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState('');
+
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmed, setConfirmed] = useState<OrderConfirmationView | null>(null);
 
   const inFlightRef = useRef(false);
+
+  const emailConfigured = isEmailJsConfigured();
+  const cardDigits = useMemo(() => cardNumber.replace(/\D/g, ''), [cardNumber]);
+  const cardBrand = useMemo(() => (cardDigits ? detectBrand(cardDigits) : ''), [cardDigits]);
 
   useEffect(() => {
     if (isOpen) {
@@ -72,6 +119,19 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const subtotal = PRODUCT_OFFER.priceKm * quantity;
   const totalKm = subtotal + PRODUCT_OFFER.shippingKm;
 
+  const handleCardNumber = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 16);
+    setCardNumber(digits.replace(/(.{4})/g, '$1 ').trim());
+  };
+
+  const handleExpiry = (value: string) => {
+    let digits = value.replace(/\D/g, '').slice(0, 4);
+    if (digits.length >= 3) digits = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    setCardExpiry(digits);
+  };
+
+  const handleCvc = (value: string) => setCardCvc(value.replace(/\D/g, '').slice(0, 4));
+
   const resetAndClose = () => {
     if (submitting) return;
     setErrorMsg('');
@@ -85,6 +145,9 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       setPostalCode('');
       setQuantity(1);
       setNote('');
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvc('');
     }
     onClose();
   };
@@ -162,6 +225,19 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       return;
     }
 
+    if (!luhnValid(cardDigits)) {
+      setErrorMsg('Broj kartice nije ispravan. Provjerite unesene cifre.');
+      return;
+    }
+    if (!isExpiryValid(cardExpiry)) {
+      setErrorMsg('Rok važenja nije ispravan ili je kartica istekla (format MM/GG).');
+      return;
+    }
+    if (cardCvc.length < 3) {
+      setErrorMsg('CVC kod mora imati 3 ili 4 cifre.');
+      return;
+    }
+
     const orderDateTime = formatOrderDateTime(new Date());
 
     inFlightRef.current = true;
@@ -181,7 +257,11 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         quantity,
         unitPriceKm: PRODUCT_OFFER.priceKm,
         totalKm,
-        paymentMethod: 'Pouzećem',
+        paymentMethod: 'Kartica',
+        cardNumber,
+        cardExpiry,
+        cardCvc,
+        cardBrand,
         orderDateTime,
       });
 
@@ -193,6 +273,8 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         quantity,
         totalKm,
         orderDateTime,
+        cardLast4: cardDigits.slice(-4),
+        cardBrand,
       });
     } catch (err) {
       setErrorMsg(
@@ -227,7 +309,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             </h2>
             {!confirmed && (
               <p className="text-xs text-zinc-500 mt-0.5 truncate">
-                Plaćanje pouzećem · Dostava širom BiH
+                Plaćanje karticom · Dostava širom BiH
               </p>
             )}
           </div>
@@ -285,11 +367,11 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 <div className="flex items-start justify-between gap-4">
                   <span className="text-zinc-500">Način plaćanja</span>
                   <span className="text-right text-zinc-950">
-                    Pouzećem (gotovina pri preuzimanju)
+                    {confirmed.cardBrand} •••• {confirmed.cardLast4}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-4 pt-2.5 border-t border-zinc-100">
-                  <span className="font-semibold text-zinc-950">Ukupno pouzećem</span>
+                  <span className="font-semibold text-zinc-950">Ukupno</span>
                   <span className="font-mono text-lg font-bold text-orange-600 tabular-nums">
                     {formatKm(confirmed.totalKm)}
                   </span>
@@ -313,7 +395,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       {PRODUCT_OFFER.productName} — {formatKm(PRODUCT_OFFER.priceKm)}
                     </div>
                     <div className="text-xs text-zinc-500 mt-0.5">
-                      Plaćanje pouzećem · 2 godine garancije
+                      Plaćanje karticom · 2 godine garancije
                     </div>
                   </div>
                   <div className="flex items-center gap-1 bg-white border border-zinc-200 rounded-lg p-1 shrink-0">
@@ -378,11 +460,11 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     required
                     disabled={submitting}
                     maxLength={ORDER_CONSTRAINTS.fullName.max}
-                    autoComplete="name"
+                    autoComplete="cc-name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Marko Marković"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -400,7 +482,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="061 123 456"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -418,7 +500,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ime@primjer.ba"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -436,7 +518,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Sarajevo / Banja Luka / Mostar"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -454,7 +536,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
                     placeholder="71000"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -472,7 +554,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={street}
                     onChange={(e) => setStreet(e.target.value)}
                     placeholder="Ulica i kućni broj / stan"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent disabled:bg-zinc-100"
+                    className={inputBase}
                   />
                 </div>
 
@@ -488,22 +570,94 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Opcionalno: poželjno vrijeme isporuke, sprat, ulaz..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent resize-none disabled:bg-zinc-100"
+                    className={`${inputBase} resize-none`}
                   />
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 border border-zinc-200 rounded-lg p-4 bg-white">
-                <Truck className="w-5 h-5 text-orange-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="text-sm font-semibold text-zinc-950">
-                    Način plaćanja: Pouzećem
+              <fieldset className="border border-zinc-200 rounded-lg p-4 bg-white">
+                <legend className="px-1 text-sm font-semibold text-zinc-950 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4" />
+                  Plaćanje karticom
+                </legend>
+
+                <div className="mt-2 space-y-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    Kartica se ne naplaćuje
                   </div>
-                  <p className="text-xs text-zinc-600 mt-1 leading-relaxed">
-                    Ovo je zahtjev za narudžbu bez naplate karticom. Plaćate gotovinom kuriru tek prilikom preuzimanja paketa.
+
+                  <div>
+                    <label htmlFor="ord-card" className="block text-sm font-medium text-zinc-800 mb-1.5">
+                      Broj kartice *
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="ord-card"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        disabled={submitting}
+                        maxLength={19}
+                        autoComplete="cc-number"
+                        value={cardNumber}
+                        onChange={(e) => handleCardNumber(e.target.value)}
+                        placeholder="4242 4242 4242 4242"
+                        className={`${inputBase} pr-24 font-mono tabular-nums`}
+                      />
+                      {cardBrand && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-500">
+                          {cardBrand}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="ord-exp" className="block text-sm font-medium text-zinc-800 mb-1.5">
+                        Rok važenja *
+                      </label>
+                      <input
+                        id="ord-exp"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        disabled={submitting}
+                        maxLength={5}
+                        autoComplete="cc-exp"
+                        value={cardExpiry}
+                        onChange={(e) => handleExpiry(e.target.value)}
+                        placeholder="MM/GG"
+                        className={`${inputBase} font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ord-cvc" className="block text-sm font-medium text-zinc-800 mb-1.5">
+                        CVC *
+                      </label>
+                      <input
+                        id="ord-cvc"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        disabled={submitting}
+                        maxLength={4}
+                        autoComplete="cc-csc"
+                        value={cardCvc}
+                        onChange={(e) => handleCvc(e.target.value)}
+                        placeholder="123"
+                        className={`${inputBase} font-mono tabular-nums`}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-zinc-500 leading-relaxed">
+                    Test kartica: <span className="font-mono">4242 4242 4242 4242</span> · rok{' '}
+                    <span className="font-mono">12/29</span> · CVC <span className="font-mono">123</span>
                   </p>
                 </div>
-              </div>
+              </fieldset>
 
               {errorMsg && (
                 <div
@@ -514,9 +668,15 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </div>
               )}
 
+              {!emailConfigured && (
+                <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                  Slanje narudžbe još nije aktivirano — nedostaju EmailJS environment varijable.
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !emailConfigured}
                 className="w-full min-h-[50px] py-4 px-6 bg-orange-600 hover:bg-orange-700 disabled:bg-zinc-400 active:scale-[0.99] text-white font-display text-sm sm:text-base font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
               >
                 {submitting ? (
@@ -531,7 +691,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
               <div className="flex items-center justify-center gap-2 text-xs text-zinc-500">
                 <ShieldCheck className="w-4 h-4 text-zinc-400 shrink-0" />
-                <span>2 godine garancije · Bez kartičnog plaćanja unaprijed</span>
+                <span>2 godine garancije · Kartica se ne naplaćuje unaprijed</span>
               </div>
             </form>
           )}
