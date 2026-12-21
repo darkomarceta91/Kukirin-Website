@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Single-product storefront configuration and real-time stock count for KuKirin G2.",
+      "type": "object",
+      "properties": {
+        "productName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Public display title of the scooter model."
+        },
+        "priceKm": {
+          "type": "number",
+          "description": "Current promotional unit price in KM."
+        },
+        "referencePriceKm": {
+          "type": "number",
+          "description": "Reference retail price in KM shown crossed out."
+        },
+        "shippingKm": {
+          "type": "number",
+          "description": "Delivery fee in KM per order (0 for free shipping)."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Current integer number of units available for sale."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that performed the last update."
+        }
+      },
+      "required": [
+        "productName",
+        "priceKm",
+        "referencePriceKm",
+        "shippingKm",
+        "stock",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer Cash-on-Delivery order record (no credit card data stored).",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^KG2-[0-9]{4}-[A-Z0-9]{4,8}$",
+          "description": "Human-readable order code shown on receipt."
+        },
+        "productId": {
+          "type": "string",
+          "enum": ["kukirin_g2"],
+          "description": "Referenced product document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Customer full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30,
+          "pattern": "^[+0-9 ()/\\-]+$",
+          "description": "Customer phone number in Bosnia and Herzegovina."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Customer email address for order confirmation."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Delivery city."
+        },
+        "street": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Street and house number."
+        },
+        "postalCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[0-9A-Za-z \\-]+$",
+          "description": "Postal code."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional delivery instructions."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Number of scooters ordered (1-10)."
+        },
+        "unitPriceKm": {
+          "type": "number",
+          "description": "Locked unit price in KM at order time."
+        },
+        "shippingKm": {
+          "type": "number",
+          "description": "Locked delivery fee in KM at order time."
+        },
+        "totalKm": {
+          "type": "number",
+          "description": "Computed total payable on delivery in KM."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["pouzecem"],
+          "description": "Payment method — Cash on Delivery only."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["na_cekanju", "placeno", "otkazano"],
+          "description": "Fulfillment payment tracking state."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nova", "prihvacena", "poslana", "isporucena", "otkazana"],
+          "description": "Order processing state."
+        },
+        "stockDeducted": {
+          "type": "boolean",
+          "description": "Whether inventory has already been decremented for this order."
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Internal admin note regarding confirmation or shipment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "productId",
+        "fullName",
+        "phone",
+        "email",
+        "city",
+        "street",
+        "postalCode",
+        "note",
+        "quantity",
+        "unitPriceKm",
+        "shippingKm",
+        "totalKm",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "stockDeducted",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Role marker document granting admin panel access.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/catalog/{productId}": {
+      "schema": { "$ref": "CatalogProduct" },
+      "description": "Publicly readable product price, shipping cost, and live stock document."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Customer Cash-on-Delivery orders. Guest creation validated server-side; reads and updates restricted strictly to verified admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "AdminUser" },
+      "description": "Protected admin role allowlist documents."
+    }
+  }
+}

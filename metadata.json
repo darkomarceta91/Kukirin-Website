@@ -1,0 +1,6 @@
+{
+  "name": "KuKirin G2 — Bosna i Hercegovina",
+  "description": "Prodajna stranica za KuKirin G2 električni trotinet iz njemačkog uvoza sa plaćanjem pouzećem, realnim stanjem zaliha i administratorskim panelom.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
