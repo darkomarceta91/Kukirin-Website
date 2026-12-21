@@ -25,7 +25,7 @@
         },
         "stock": {
           "type": "number",
-          "description": "Current integer number of units available for sale."
+          "description": "Current integer number of units available for sale (initial: 4)."
         },
         "updatedAt": {
           "type": "string",
@@ -37,7 +37,7 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Admin UID that performed the last update."
+          "description": "Admin UID or system identifier that performed the last update."
         }
       },
       "required": [
@@ -52,7 +52,7 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Customer Cash-on-Delivery order record (no credit card data stored).",
+      "description": "Customer Cash-on-Delivery order request saved strictly by Firebase Cloud Functions (no credit card data stored).",
       "type": "object",
       "properties": {
         "orderNumber": {
@@ -60,12 +60,18 @@
           "minLength": 6,
           "maxLength": 32,
           "pattern": "^KG2-[0-9]{4}-[A-Z0-9]{4,8}$",
-          "description": "Human-readable order code shown on receipt."
+          "description": "Unique human-readable order number (e.g. KG2-2026-0001)."
         },
         "productId": {
           "type": "string",
           "enum": ["kukirin_g2"],
           "description": "Referenced product document ID."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Product name snapshot at order time."
         },
         "fullName": {
           "type": "string",
@@ -117,11 +123,11 @@
         },
         "unitPriceKm": {
           "type": "number",
-          "description": "Locked unit price in KM at order time."
+          "description": "Locked unit price in KM computed on the backend."
         },
         "shippingKm": {
           "type": "number",
-          "description": "Locked delivery fee in KM at order time."
+          "description": "Locked delivery fee in KM computed on the backend."
         },
         "totalKm": {
           "type": "number",
@@ -144,7 +150,20 @@
         },
         "stockDeducted": {
           "type": "boolean",
-          "description": "Whether inventory has already been decremented for this order."
+          "description": "Whether inventory has been atomically decremented for this order."
+        },
+        "adminEmailSent": {
+          "type": "boolean",
+          "description": "Whether the administrator notification email was delivered via Resend."
+        },
+        "customerEmailSent": {
+          "type": "boolean",
+          "description": "Whether the customer confirmation email was delivered via Resend."
+        },
+        "emailError": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Most recent email delivery error message if delivery failed."
         },
         "adminNote": {
           "type": "string",
@@ -165,6 +184,7 @@
       "required": [
         "orderNumber",
         "productId",
+        "productName",
         "fullName",
         "phone",
         "email",
@@ -180,14 +200,105 @@
         "paymentStatus",
         "status",
         "stockDeducted",
+        "adminEmailSent",
+        "customerEmailSent",
+        "emailError",
         "adminNote",
         "createdAt",
         "updatedAt"
       ]
     },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Server-only atomic sequence counter used by Cloud Functions to assign unique order numbers.",
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "number",
+          "description": "Four-digit calendar year for the sequence."
+        },
+        "seq": {
+          "type": "number",
+          "description": "Monotonically increasing integer order sequence."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["year", "seq", "updatedAt"]
+    },
+    "RateLimitBucket": {
+      "title": "RateLimitBucket",
+      "description": "Server-only per-IP spam protection bucket managed by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "timestamps": {
+          "type": "array",
+          "description": "Recent submission timestamps (epoch ms) within the active rate window."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["timestamps", "updatedAt"]
+    },
+    "EmailLog": {
+      "title": "EmailLog",
+      "description": "Admin-readable log of transactional email delivery attempts and errors.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        },
+        "recipientType": {
+          "type": "string",
+          "enum": ["admin", "customer"]
+        },
+        "recipientEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "failed"]
+        },
+        "providerMessageId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "orderNumber",
+        "recipientType",
+        "recipientEmail",
+        "status",
+        "providerMessageId",
+        "errorMessage",
+        "createdAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Role marker document granting admin panel access.",
+      "description": "Role marker document granting admin access to orders and email logs.",
       "type": "object",
       "properties": {
         "email": {
@@ -205,11 +316,23 @@
   "firestore": {
     "/catalog/{productId}": {
       "schema": { "$ref": "CatalogProduct" },
-      "description": "Publicly readable product price, shipping cost, and live stock document."
+      "description": "Publicly readable (get only) product price, shipping cost, and live stock document. Writes restricted to verified admins and Cloud Functions."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "Order" },
-      "description": "Customer Cash-on-Delivery orders. Guest creation validated server-side; reads and updates restricted strictly to verified admins."
+      "description": "Customer Cash-on-Delivery orders. Created strictly by Cloud Functions using transactional idempotency keys; direct client creates are denied. Reads/updates/deletes restricted to verified admins."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "OrderCounter" },
+      "description": "Server-only sequence counters for unique order numbers."
+    },
+    "/rateLimits/{bucketId}": {
+      "schema": { "$ref": "RateLimitBucket" },
+      "description": "Server-only spam protection rate limit buckets."
+    },
+    "/emailLogs/{logId}": {
+      "schema": { "$ref": "EmailLog" },
+      "description": "Transactional email delivery and error logs. Readable by verified admins only; written strictly by Cloud Functions."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "AdminUser" },

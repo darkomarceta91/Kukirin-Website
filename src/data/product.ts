@@ -1,11 +1,20 @@
-export interface GalleryItem {
+import heroImg from '../assets/images/hero_kukirin_g2_1797859535800.jpg';
+import introLifestyleImg from '../assets/images/story_intro_lifestyle_1797860485477.jpg';
+import motorWheelImg from '../assets/images/gallery_motor_wheel_1797859534226.jpg';
+import suspensionImg from '../assets/images/gallery_suspension_frame_1797859535556.jpg';
+import batteryDeckImg from '../assets/images/story_battery_range_1797860485987.jpg';
+import cockpitImg from '../assets/images/gallery_cockpit_display_1797859536707.jpg';
+import nightLightingImg from '../assets/images/story_night_lighting_1797860485989.jpg';
+import profileUnfoldedImg from '../assets/images/story_construction_profile_1797860485141.jpg';
+import profileFoldedImg from '../assets/images/gallery_full_side_1797859537299.jpg';
+import finalCtaImg from '../assets/images/story_final_cta_1797860485094.jpg';
+
+export interface HotspotItem {
   id: string;
-  title: string;
-  subtitle: string;
-  description: string;
-  src: string;
-  alt: string;
-  aspect: 'light' | 'dark';
+  xPercent: number;
+  yPercent: number;
+  label: string;
+  detail: string;
 }
 
 export interface SpecRow {
@@ -19,53 +28,127 @@ export interface FaqItem {
   answer: string;
 }
 
-export const HERO_IMAGE = {
-  src: '/src/assets/images/hero_kukirin_g2_1797859535800.jpg',
-  alt: 'KuKirin G2 električni trotinet — crno kućište sa narandžastim amortizerima i LED svjetlom',
-};
+export const STORY_IMAGES = {
+  hero: {
+    src: heroImg,
+    alt: 'KuKirin G2 električni trotinet u tamnom studiju sa narandžastim amortizerima i uključenim LED farom',
+  },
+  introLifestyle: {
+    src: introLifestyleImg,
+    alt: 'KuKirin G2 parkiran na modernom gradskom šetalištu pored rijeke u zalazak sunca',
+  },
+  motorWheel: {
+    src: motorWheelImg,
+    alt: 'Krupni plan zadnjeg 800 W motora, 10-inčne tubeless gume, disk kočnice i narandžastog amortizera na KuKirin G2',
+  },
+  suspension: {
+    src: suspensionImg,
+    alt: 'Detalj prednjeg amortizovanja, ojačane viljuške i aluminijumskog mehanizma za sklapanje na KuKirin G2',
+  },
+  batteryDeck: {
+    src: batteryDeckImg,
+    alt: 'Niski ugao ojačanog aluminijumskog kućišta baterije 48 V 15 Ah i zadnje osovine na KuKirin G2',
+  },
+  cockpit: {
+    src: cockpitImg,
+    alt: 'Upravljač KuKirin G2 sa centralnim digitalnim ekranom, ručicama kočnica i prednjim LED svjetlom',
+  },
+  nightLighting: {
+    src: nightLightingImg,
+    alt: 'KuKirin G2 u večernjoj vožnji sa snažnim bijelim LED farom i crvenim zadnjim stop svjetlom',
+  },
+  profileUnfolded: {
+    src: profileUnfoldedImg,
+    alt: 'Bočni profil rasklopljenog KuKirin G2 električnog trotineta na svijetloj studijskoj pozadini',
+  },
+  profileFolded: {
+    src: profileFoldedImg,
+    alt: 'Bočni profil sklopljenog KuKirin G2 električnog trotineta spreman za transport',
+  },
+  finalCta: {
+    src: finalCtaImg,
+    alt: 'KuKirin G2 u završnom studijskom kadru sa naglašenim narandžastim vješanjem i LED rasvjetom',
+  },
+} as const;
 
-export const GALLERY_ITEMS: GalleryItem[] = [
+export const MOTOR_HOTSPOTS: HotspotItem[] = [
   {
-    id: 'motor',
-    title: 'Motor 800 W i disk kočnice',
-    subtitle: 'Zadnji pogon · 10" gume',
-    description:
-      'Motor bez četkica snage 800 W smješten je u zadnjem točku sa 10-inčnim gumama za stabilno prianjanje na asfaltu i neravnim podlogama, uz perforirani disk kočioni sistem.',
-    src: '/src/assets/images/gallery_motor_wheel_1797859534226.jpg',
-    alt: 'Detalj zadnjeg 800 W motora, 10-inčne gume, disk kočnice i narandžastog amortizera na KuKirin G2',
-    aspect: 'dark',
+    id: 'motor-hub',
+    xPercent: 48,
+    yPercent: 52,
+    label: 'Motor 800 W',
+    detail: 'Zadnji pogon bez četkica pruža snažan obrtni moment za ubrzanje i uzbrdice.',
   },
   {
-    id: 'suspension',
-    title: 'Prednje i zadnje amortizovanje',
-    subtitle: 'Ojačana viljuška · Preklopni mehanizam',
-    description:
-      'Robusno vješanje na obje osovine efikasno ublažava udarce od ivičnjaka i lošijeg puta. Čvrst mehanizam zaključavanja drži volan bez zazora tokom vožnje.',
-    src: '/src/assets/images/gallery_suspension_frame_1797859535556.jpg',
-    alt: 'Detalj prednjeg amortizovanja i aluminijumskog mehanizma za sklapanje na KuKirin G2',
-    aspect: 'light',
+    id: 'disc-brake',
+    xPercent: 44,
+    yPercent: 34,
+    label: 'Perforirana disk kočnica',
+    detail: 'Precizno i pouzdano zaustavljanje na oba točka uz brzo odvođenje toplote.',
   },
   {
-    id: 'cockpit',
-    title: 'Digitalni ekran i LED rasvjeta',
-    subtitle: 'Kontrolna tabla · Prednji far',
-    description:
-      'Centralni LED ekran prikazuje trenutnu brzinu, režim vožnje, stanje baterije i pređenu kilometražu. Prednji LED far jasno osvjetljava put u večernjim uslovima.',
-    src: '/src/assets/images/gallery_cockpit_display_1797859536707.jpg',
-    alt: 'Krupni plan upravljača, digitalnog ekrana i LED fara na KuKirin G2 trotinetu',
-    aspect: 'dark',
+    id: 'rear-shock',
+    xPercent: 72,
+    yPercent: 28,
+    label: 'Opružni amortizer',
+    detail: 'Ublažava vibracije na neravnom asfaltu, kocki i gradskim prelazima.',
   },
   {
-    id: 'folded',
-    title: 'Sklopiva konstrukcija',
-    subtitle: 'Kompaktan format · Aluminijumski ram',
-    description:
-      'Trotinet se sklapa u nekoliko sekundi i lako staje u prtljažnik automobila ili hodnik stana, bez potrebe za dodatnim alatom.',
-    src: '/src/assets/images/gallery_full_side_1797859537299.jpg',
-    alt: 'Bočni profil sklopljenog KuKirin G2 električnog trotineta na svijetloj podlozi',
-    aspect: 'light',
+    id: 'tire-grip',
+    xPercent: 24,
+    yPercent: 60,
+    label: '10" tubeless guma',
+    detail: 'Širok profil obezbjeđuje stabilno prianjanje i veću otpornost na bušenje.',
   },
 ];
+
+export const COCKPIT_HOTSPOTS: HotspotItem[] = [
+  {
+    id: 'display-center',
+    xPercent: 48,
+    yPercent: 32,
+    label: 'Digitalni ekran',
+    detail: 'Jasan prikaz brzine, režima vožnje, napunjenosti baterije i pređenih kilometara.',
+  },
+  {
+    id: 'led-bar',
+    xPercent: 59,
+    yPercent: 60,
+    label: 'Prednji LED far',
+    detail: 'Širok svjetlosni snop za bezbjednu vidljivost u sumrak i noćnim uslovima.',
+  },
+  {
+    id: 'brake-lever',
+    xPercent: 35,
+    yPercent: 66,
+    label: 'Ergonomska ručica kočnice',
+    detail: 'Precizno doziranje kočenja na prednjem i zadnjem disku.',
+  },
+];
+
+export const NIGHT_HOTSPOTS: HotspotItem[] = [
+  {
+    id: 'front-beam',
+    xPercent: 40,
+    yPercent: 53,
+    label: 'Snažan prednji snop',
+    detail: 'Osvjetljava put daleko ispred točka čak i na slabo osvijetljenim ulicama.',
+  },
+  {
+    id: 'rear-tail',
+    xPercent: 71,
+    yPercent: 55,
+    label: 'Zadnje stop svjetlo',
+    detail: 'Jasno signalizira prisustvo i kočenje vozačima iza vas.',
+  },
+];
+
+export const INTRO_STATS = [
+  { value: 800, suffix: ' W', label: 'Snaga motora' },
+  { value: 45, suffix: ' km/h', label: 'Maks. brzina' },
+  { value: 55, suffix: ' km', label: 'Deklarisani domet' },
+  { value: 10, suffix: '"', label: 'Tubeless gume' },
+] as const;
 
 export const TECH_SPECS: SpecRow[] = [
   { label: 'Motor', value: '800 W', detail: 'Zadnji pogon bez četkica' },
@@ -89,12 +172,12 @@ export const ORIGIN_HIGHLIGHTS = [
   {
     number: '02',
     title: 'Nekorišteni primjerci',
-    text: 'Trotineti su vraćeni kao pogrešno kupljeni ili zamijenjeni za snažnije modele — bez tragova korištenja u vožnji.',
+    text: 'Trotineti su vraćeni zbog pogrešne kupovine ili zamijenjeni za snažnije modele — bez tragova korištenja u vožnji.',
   },
   {
     number: '03',
     title: 'Pregledano i provjereno',
-    text: 'Prije oglašavanja svaki primjerak prolazi vizuelni i tehnički pregled baterije, motora, kočnica, rasvjete i sklapanja.',
+    text: 'Prije prodaje svaki primjerak prolazi vizuelni i tehnički pregled baterije, motora, kočnica, rasvjete i sklapanja.',
   },
 ];
 
@@ -147,9 +230,9 @@ export const FAQ_ITEMS: FaqItem[] = [
       'Dostavu vršimo na adresu kupca širom Bosne i Hercegovine. Nakon što pošaljete narudžbu, kontaktiraćemo vas telefonom ili emailom radi potvrde podataka i dogovora oko termina isporuke.',
   },
   {
-    question: 'Koliko je komada stvarno dostupno?',
+    question: 'Kako da pošaljem narudžbu?',
     answer:
-      'Broj dostupnih primjeraka prikazan na stranici povezan je direktno sa stanjem zaliha u bazi podataka. Početna serija sadrži 4 komada i nakon potvrde narudžbi zaliha se automatski umanjuje.',
+      'Kliknite na dugme za narudžbu, unesite vaše podatke za dostavu i potvrdite. Vaša narudžba se odmah šalje direktno na naš email, nakon čega ćemo vas kontaktirati radi dogovora o isporuci.',
   },
   {
     question: 'Šta tačno pokriva garancija od 2 godine?',

@@ -2,6 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default deny safety net
     match /{document=**} {
       allow read, write: if false;
     }
@@ -24,7 +25,10 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email_verified == true && request.auth.token.email == 'mladensavkovic27@gmail.com') ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'milinkovicmilorad60@gmail.com' ||
+          request.auth.token.email == 'paspaljnada75@gmail.com'
+        )) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -74,6 +78,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'orderNumber',
           'productId',
+          'productName',
           'fullName',
           'phone',
           'email',
@@ -89,6 +94,9 @@ service cloud.firestore {
           'paymentStatus',
           'status',
           'stockDeducted',
+          'adminEmailSent',
+          'customerEmailSent',
+          'emailError',
           'adminNote',
           'createdAt',
           'updatedAt'
@@ -96,6 +104,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'orderNumber',
           'productId',
+          'productName',
           'fullName',
           'phone',
           'email',
@@ -111,6 +120,9 @@ service cloud.firestore {
           'paymentStatus',
           'status',
           'stockDeducted',
+          'adminEmailSent',
+          'customerEmailSent',
+          'emailError',
           'adminNote',
           'createdAt',
           'updatedAt'
@@ -121,6 +133,9 @@ service cloud.firestore {
         data.orderNumber.matches('^KG2-[0-9]{4}-[A-Z0-9]{4,8}$') &&
         data.productId is string &&
         data.productId == 'kukirin_g2' &&
+        data.productName is string &&
+        data.productName.size() >= 2 &&
+        data.productName.size() <= 80 &&
         data.fullName is string &&
         data.fullName.size() >= 2 &&
         data.fullName.size() <= 100 &&
@@ -162,6 +177,10 @@ service cloud.firestore {
         data.status is string &&
         data.status in ['nova', 'prihvacena', 'poslana', 'isporucena', 'otkazana'] &&
         data.stockDeducted is bool &&
+        data.adminEmailSent is bool &&
+        data.customerEmailSent is bool &&
+        data.emailError is string &&
+        data.emailError.size() <= 500 &&
         data.adminNote is string &&
         data.adminNote.size() <= 500 &&
         data.createdAt is timestamp &&
@@ -196,23 +215,27 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow get: if isAdmin() && isValidId(orderId);
       allow list: if isAdmin();
-      allow create: if isValidId(orderId) &&
-        isValidOrder(incoming()) &&
-        incoming().status == 'nova' &&
-        incoming().paymentStatus == 'na_cekanju' &&
-        incoming().stockDeducted == false &&
-        incoming().adminNote == '' &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/catalog/kukirin_g2) &&
-        incoming().unitPriceKm == get(/databases/$(database)/documents/catalog/kukirin_g2).data.priceKm &&
-        incoming().shippingKm == get(/databases/$(database)/documents/catalog/kukirin_g2).data.shippingKm &&
-        incoming().quantity <= get(/databases/$(database)/documents/catalog/kukirin_g2).data.stock;
+      // All orders are created strictly via the submitOrder Cloud Function
+      // (enforcing spam checks, rate limits, idempotency, and atomic stock deduction).
+      allow create: if false;
       allow update: if isAdmin() &&
         isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().orderNumber == existing().orderNumber &&
         incoming().productId == existing().productId &&
+        incoming().productName == existing().productName &&
+        incoming().fullName == existing().fullName &&
+        incoming().phone == existing().phone &&
+        incoming().email == existing().email &&
+        incoming().city == existing().city &&
+        incoming().street == existing().street &&
+        incoming().postalCode == existing().postalCode &&
+        incoming().note == existing().note &&
+        incoming().quantity == existing().quantity &&
+        incoming().unitPriceKm == existing().unitPriceKm &&
+        incoming().shippingKm == existing().shippingKm &&
+        incoming().totalKm == existing().totalKm &&
+        incoming().paymentMethod == existing().paymentMethod &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
@@ -223,6 +246,23 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Server-only sequence counter for unique order numbers
+    match /counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    // Server-only per-IP rate limiting buckets
+    match /rateLimits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    // Admin-readable transactional email delivery logs (written only by Cloud Functions)
+    match /emailLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /admins/{adminUid} {
